@@ -1,0 +1,10 @@
+{
+  "name": "vegaplay-tv",
+  "version": "3.1.0",
+  "description": "Simple TV remote navigation for VegaPlay",
+  "packageType": "mods",
+  "appName": "VegaPlay",
+  "websiteURL": "https://vegaplay.im/",
+  "main": "dist/index.js",
+  "keys": ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaRewind", "MediaFastForward"]
+}
