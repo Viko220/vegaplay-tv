@@ -29,8 +29,50 @@
         if (p && getComputedStyle(p).cursor === 'pointer') return false;
         if (el.querySelector(SELECTOR) || el.querySelector('video')) return false;
       }
-      return visible(el);
+      return visible(el) && !covered(el);
     });
+  }
+
+  // Skip things hidden underneath a popup or menu
+  function covered(el) {
+    var r = el.getBoundingClientRect();
+    var x = r.left + r.width / 2, y = r.top + r.height / 2;
+    if (x < 0 || y < 0 || x >= innerWidth || y >= innerHeight) return false;
+    var top = document.elementFromPoint(x, y);
+    return !!top && !el.contains(top) && !top.contains(el);
+  }
+
+  function label(el) {
+    return (el.innerText || el.getAttribute('aria-label') || el.title || '').trim();
+  }
+
+  function findButton(pattern) {
+    return items().filter(function (el) { return onScreen(el) && pattern.test(label(el)); })[0];
+  }
+
+  // Channel buttons: previous / next page
+  function changePage(step) {
+    var all = Array.prototype.filter.call(document.querySelectorAll('a,button,[role="button"]'), visible);
+    var active = all.filter(function (el) {
+      return /^\d+$/.test(label(el)) && (el.getAttribute('aria-current') || /active|selected|current/i.test(el.className));
+    })[0];
+    var wanted = active && String(Number(label(active)) + step);
+    var word = step > 0 ? /^(next( page)?\s*[\u203a\u00bb>\u2192]?|[\u203a\u00bb>\u2192])$/i
+                        : /^([\u2039\u00ab<\u2190]?\s*prev(ious)?( page)?|[\u2039\u00ab<\u2190])$/i;
+    var target = all.filter(function (el) { return label(el) === wanted; })[0] ||
+                 all.filter(function (el) { return word.test(label(el)); })[0];
+    if (target) target.click();
+  }
+
+  // Green button: jump between the site menu and the movies
+  function toggleMenu() {
+    var bar = 'nav,header,aside,[role="navigation"]';
+    var inMenu = current && current.closest(bar);
+    scrollTo(0, 0);
+    var target = items().filter(function (el) {
+      return onScreen(el) && !!el.closest(bar) === !inMenu;
+    })[0];
+    if (target) focusOn(target);
   }
 
   // The player hides its bar until the mouse moves
@@ -157,6 +199,7 @@
     var player = watching();
     var handled = true;
     if (!player) controls = false;
+    var skip = player && !controls && code === 13 && findButton(/^skip/i);
 
     if (code === 10009 || code === 27) {
       if (controls) closeControls();
@@ -166,6 +209,16 @@
       else handled = false;
     } else if (typing && code !== 38 && code !== 40) {
       return;
+    } else if (code === 403 && player) {
+      if (fullscreen()) exitFullscreen();
+      else goFullscreen(document.documentElement);
+      closeControls();
+    } else if (code === 404 && !player) {
+      toggleMenu();
+    } else if (code === 427 || code === 428) {
+      if (!player) changePage(code === 427 ? 1 : -1);
+    } else if (skip) {
+      skip.click();
     } else if (player && code === 13 && !fullscreen()) {
       goFullscreen(document.documentElement);
       v.play();
