@@ -1,10 +1,11 @@
 {
   "name": "vegaplay-tv",
-  "version": "3.2.0",
+  "version": "3.3.0",
   "description": "Simple TV remote navigation for VegaPlay",
   "packageType": "mods",
   "appName": "VegaPlay",
   "websiteURL": "https://vegaplay.im/",
   "main": "dist/index.js",
-  "keys": ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaRewind", "MediaFastForward"]
+  "keys": ["MediaPlayPause", "MediaPlay", "MediaPause", "MediaStop", "MediaRewind", "MediaFastForward", "ChannelUp", "ChannelDown",
+           "ColorF0Red", "ColorF1Green"]
 }
