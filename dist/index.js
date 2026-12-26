@@ -199,7 +199,12 @@
     var player = watching();
     var handled = true;
     if (!player) controls = false;
-    var skip = player && !controls && code === 13 && findButton(/^skip/i);
+    if (!player) hideBar();
+    if (barKey(code, v, player)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
 
     if (code === 10009 || code === 27) {
       if (controls) closeControls();
@@ -217,8 +222,6 @@
       toggleMenu();
     } else if (code === 427 || code === 428) {
       if (!player) changePage(code === 427 ? 1 : -1);
-    } else if (skip) {
-      skip.click();
     } else if (player && code === 13 && !fullscreen()) {
       goFullscreen(document.documentElement);
       v.play();
@@ -227,7 +230,7 @@
     } else if (player && !controls && code === 13) {
       toggle(v);
     } else if (player && !controls && (code === 38 || code === 40)) {
-      openControls();
+      showBar(v);
     } else if (ARROWS[code]) {
       if (typing) document.activeElement.blur();
       if (player) wake();
@@ -254,6 +257,88 @@
     }
   }
 
+  // Our own player bar: a timeline plus jump buttons
+  var LABELS = ['-30s', '-10s', 'Play / Pause', '+10s', '+30s', 'Audio & subtitles'];
+  var JUMPS = [-30, -10, 0, 10, 30];
+  var bar = null, fill, time, cells, row, col = 2, timer;
+
+  function clock(t) {
+    t = Math.floor(t || 0);
+    var m = Math.floor(t / 60) % 60, s = t % 60, h = Math.floor(t / 3600);
+    return (h ? h + ':' + (m < 10 ? '0' : '') : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  function box(parent, css) {
+    var el = document.createElement('div');
+    el.style.cssText = css;
+    parent.appendChild(el);
+    return el;
+  }
+
+  function draw() {
+    var v = video();
+    if (!bar || !v) return;
+    fill.style.width = (v.duration ? v.currentTime / v.duration * 100 : 0) + '%';
+    time.textContent = clock(v.currentTime) + ' / ' + clock(v.duration);
+    fill.parentNode.style.outline = row === 0 ? '4px solid #fff' : 'none';
+    cells.forEach(function (c, i) { c.style.background = row === 1 && i === col ? '#e50914' : '#333'; });
+  }
+
+  function hideBar() {
+    if (!bar) return;
+    clearInterval(timer);
+    bar.remove();
+    bar = null;
+  }
+
+  function showBar() {
+    bar = box(fullscreen() || document.body, 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;padding:20px 40px;background:rgba(0,0,0,.85);color:#fff;font:20px Arial;text-align:center');
+    var line = box(bar, 'height:10px;background:#555;margin-bottom:10px');
+    fill = box(line, 'height:100%;background:#e50914');
+    time = box(bar, 'margin-bottom:10px');
+    var buttons = box(bar, 'display:flex;justify-content:center;flex-wrap:wrap');
+    cells = LABELS.map(function (text) {
+      var c = box(buttons, 'margin:4px 8px;padding:10px 18px;border-radius:6px');
+      c.textContent = text;
+      return c;
+    });
+    row = 0;
+    col = 2;
+    timer = setInterval(draw, 500);
+    draw();
+  }
+
+  // Returns true when the bar used the key
+  function barKey(code, v, player) {
+    if (!bar || !player) return false;
+    if (code === 10009 || code === 27 || (code === 38 && row === 0)) hideBar();
+    else if (code === 38) row = 0;
+    else if (code === 40) row = 1;
+    else if (code === 37 || code === 39) {
+      var step = code === 37 ? -1 : 1;
+      if (row === 0) seek(v, step * 10);
+      else col = Math.max(0, Math.min(LABELS.length - 1, col + step));
+    } else if (code === 13) {
+      if (row === 0 || col === 2) toggle(v);
+      else if (col < 5) seek(v, JUMPS[col]);
+      else { hideBar(); openControls(); }
+    } else return false;
+    draw();
+    return true;
+  }
+
+  // Click Skip Intro / Recap / Credits as soon as it appears
+  var skipped = null;
+  setInterval(function () {
+    if (!video()) return;
+    var found = Array.prototype.filter.call(document.querySelectorAll('body *'), function (el) {
+      var t = (el.textContent || '').trim();
+      return el.click && /^skip(\s+(the\s+)?(intro|recap|opening|outro|credits|ending|ad))?\s*[\u00bb\u203a\u2192>]*$/i.test(t) && visible(el);
+    }).pop();
+    if (found && found !== skipped) found.click();
+    skipped = found || null;
+  }, 700);
+
   window.addEventListener('keydown', onKey, true);
 
   // Resume: remember the position of each movie or episode
@@ -278,3 +363,4 @@
     } catch (err) {}
   }, true);
 })();
+
