@@ -1,4 +1,4 @@
-function () {
+(function () {
   if (window.top !== window.self || window.__VEGATV__) return;
   window.__VEGATV__ = true;
 
@@ -58,11 +58,16 @@ function () {
     current = null;
   }
 
+  var last = null; // where the highlight was, in page coordinates
+
   function focusOn(el) {
     if (current) current.classList.remove('vtv-focus');
     current = el;
     el.classList.add('vtv-focus');
-    el.scrollIntoView({ block: 'center', inline: 'center' });
+    el.style.scrollMargin = '100px 40px'; // keep clear of fixed headers and edges
+    el.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    var r = el.getBoundingClientRect();
+    last = { path: location.href, x: r.left + r.width / 2 + scrollX, y: r.top + r.height / 2 + scrollY };
   }
 
   function onScreen(el) {
@@ -70,11 +75,24 @@ function () {
     return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth;
   }
 
+  // If the site redraws the page, stay near the old spot instead of jumping to the top
+  function recover(list) {
+    var x = innerWidth / 2, y = innerHeight / 2;
+    if (last && last.path === location.href) { x = last.x - scrollX; y = last.y - scrollY; }
+    var best = null, bestD = Infinity;
+    list.filter(onScreen).forEach(function (el) {
+      var r = el.getBoundingClientRect();
+      var d = Math.pow(r.left + r.width / 2 - x, 2) + Math.pow(r.top + r.height / 2 - y, 2);
+      if (d < bestD) { bestD = d; best = el; }
+    });
+    return best;
+  }
+
   function move(dir) {
     var list = items();
     if (!current || !document.contains(current) || !visible(current) || !onScreen(current)) {
-      var first = list.filter(onScreen)[0];
-      if (first) focusOn(first);
+      var near = recover(list);
+      if (near) focusOn(near);
       else scroll(dir);
       return;
     }
@@ -88,9 +106,14 @@ function () {
       var dx = (b.left + b.width / 2) - (a.left + a.width / 2);
       var dy = (b.top + b.height / 2) - (a.top + a.height / 2);
       var main = (vertical ? dy : dx) * sign;
-      var side = Math.abs(vertical ? dx : dy);
-      if (main <= 5 || (!vertical && side > a.height)) return;
-      if (main + side * 2 < bestScore) { bestScore = main + side * 2; best = el; }
+      if (main <= 5) return;
+      // Gap between the two boxes across the direction of travel (0 if they line up)
+      var gap = vertical ? Math.max(0, b.left - a.right, a.left - b.right)
+                         : Math.max(0, b.top - a.bottom, a.top - b.bottom);
+      // Left/Right prefer the same row, then fall back to anything visible
+      if (!vertical && gap > 0 && !onScreen(el)) return;
+      var score = main + gap * 3 + Math.abs(vertical ? dx : dy) * 0.3 + (!vertical && gap > 0 ? 10000 : 0);
+      if (score < bestScore) { bestScore = score; best = el; }
     });
     if (best) focusOn(best);
     else scroll(dir);
