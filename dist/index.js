@@ -17,7 +17,10 @@
     return r.width > 10 && r.height > 10 && s.visibility !== 'hidden' && s.opacity !== '0' && !el.disabled;
   }
 
-  function watching() { return location.pathname.indexOf('/watch/') === 0 && !!video(); }
+  // Movies are /watch/..., episodes are /series/<id>/s-01/ep-02
+  function isPlayer(path) { return /\/watch\/|\/series\/[^\/]+\/s-\d+\/ep-\d+/.test(path || ''); }
+
+  function watching() { return isPlayer(location.pathname) && !!video(); }
 
   // Also find player buttons that are plain divs with a pointer cursor
   function items() {
@@ -187,7 +190,7 @@
     if (!current || !document.contains(current)) return;
     if (/^(INPUT|TEXTAREA|SELECT)$/.test(current.tagName)) current.focus();
     // Fullscreen the whole page, so the player's bottom bar stays visible
-    else if ((current.getAttribute('href') || '').indexOf('/watch/') !== -1) goFullscreen(document.documentElement);
+    else if (isPlayer(current.getAttribute('href'))) goFullscreen(document.documentElement);
     current.click();
   }
 
@@ -429,7 +432,7 @@
 
   document.addEventListener('timeupdate', function (e) {
     var v = e.target;
-    if (location.pathname.indexOf('/watch/') !== 0 || !v.duration || v.vtvKey !== key()) return;
+    if (!isPlayer(location.pathname) || !v.duration || v.vtvKey !== key()) return;
     try {
       if (v.currentTime > v.duration * 0.95) localStorage.removeItem(key());
       else if (v.currentTime > 30) localStorage.setItem(key(), Math.floor(v.currentTime));
@@ -438,7 +441,7 @@
 
   document.addEventListener('playing', function (e) {
     var v = e.target;
-    if (location.pathname.indexOf('/watch/') !== 0 || v.vtvKey === key()) return;
+    if (!isPlayer(location.pathname) || v.vtvKey === key()) return;
     v.vtvKey = key();
     try {
       var t = Number(localStorage.getItem(key()));
