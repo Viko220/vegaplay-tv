@@ -1,3 +1,10 @@
+// ==UserScript==
+// @name     VegaPlay TV test
+// @match    https://vegaplay.im/*
+// @grant    none
+// @noframes
+// ==/UserScript==
+
 (function () {
   if (window.top !== window.self || window.__VEGATV__) return;
   window.__VEGATV__ = true;
@@ -199,6 +206,11 @@
     var player = watching();
     var handled = true;
     if (!player) controls = false;
+    if (cursorKey(code, e.repeat) || redKey(code, v, player)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     if (!player) hideBar();
     if (barKey(code, v, player)) {
       e.preventDefault();
@@ -214,11 +226,11 @@
       else handled = false;
     } else if (typing && code !== 38 && code !== 40) {
       return;
-    } else if (code === 403 && player) {
-      if (fullscreen()) exitFullscreen();
-      else goFullscreen(document.documentElement);
+    } else if (code === 404 && player) {
       closeControls();
-    } else if (code === 404 && !player) {
+      if (bar) hideBar();
+      else showBar();
+    } else if (code === 404) {
       toggleMenu();
     } else if (code === 427 || code === 428) {
       if (!player) changePage(code === 427 ? 1 : -1);
@@ -339,6 +351,84 @@
     skipped = found || null;
   }, 700);
 
+  // Red: fullscreen on or off
+  function redKey(code, v, player) {
+    if (code !== 403) return false;
+    var frame = Array.prototype.filter.call(document.querySelectorAll('iframe'), function (f) {
+      return f.getBoundingClientRect().width > 280;
+    })[0];
+    if (!player && !frame) return false;
+    hideCursor();
+    closeControls();
+    if (fullscreen()) {
+      hideBar();
+      exitFullscreen();
+    } else if (player) {
+      goFullscreen(document.documentElement);
+      hideBar();
+    } else {
+      goFullscreen(frame);
+      frame.focus();
+    }
+    return true;
+  }
+
+  // Yellow: browser-like mode with a big cursor
+  var pointer = null, px = 0, py = 0;
+
+  function hideCursor() {
+    if (pointer) pointer.remove();
+    pointer = null;
+  }
+
+  function under() { return document.elementFromPoint(px, py); }
+
+  function mouse(el, type) {
+    el.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: px, clientY: py }));
+  }
+
+  function place() {
+    (fullscreen() || document.body).appendChild(pointer);
+    pointer.style.left = px + 'px';
+    pointer.style.top = py + 'px';
+    var el = under();
+    if (el) { mouse(el, 'mouseover'); mouse(el, 'mousemove'); }
+  }
+
+  function cursorKey(code, repeat) {
+    if (code === 405) {
+      if (pointer) { hideCursor(); return true; }
+      hideBar();
+      closeControls();
+      pointer = document.createElement('div');
+      pointer.style.cssText = 'position:fixed;width:36px;height:36px;margin:-18px 0 0 -18px;border:5px solid #fff;border-radius:50%;background:rgba(229,9,20,.8);z-index:2147483647;pointer-events:none';
+      px = innerWidth / 2;
+      py = innerHeight / 2;
+      place();
+      return true;
+    }
+    if (!pointer) return false;
+    var step = repeat ? 60 : 30;
+    if (code === 10009 || code === 27) hideCursor();
+    else if (ARROWS[code]) {
+      // Pushing against the top or bottom edge scrolls the page
+      if (code === 38 && py <= 40) scrollBy(0, -200);
+      if (code === 40 && py >= innerHeight - 40) scrollBy(0, 200);
+      if (code === 37) px = Math.max(5, px - step);
+      if (code === 39) px = Math.min(innerWidth - 5, px + step);
+      if (code === 38) py = Math.max(5, py - step);
+      if (code === 40) py = Math.min(innerHeight - 5, py + step);
+      place();
+    } else if (code === 13) {
+      var el = under();
+      if (el) {
+        ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'].forEach(function (t) { mouse(el, t); });
+        if (el.focus) el.focus();
+      }
+    } else return false;
+    return true;
+  }
+
   window.addEventListener('keydown', onKey, true);
 
   // Resume: remember the position of each movie or episode
@@ -364,3 +454,9 @@
   }, true);
 })();
 
+// Firefox testing only: R = Red, G = Green, Y = Yellow, U / D = Channel Up / Down
+document.addEventListener('keydown', function (e) {
+  var code = { r: 403, g: 404, y: 405, u: 427, d: 428 }[e.key.toLowerCase()];
+  if (!code || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+  document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, bubbles: true }));
+}, true);
