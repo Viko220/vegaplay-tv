@@ -1,10 +1,3 @@
-// ==UserScript==
-// @name     VegaPlay TV test
-// @match    https://vegaplay.im/*
-// @grant    none
-// @noframes
-// ==/UserScript==
-
 (function () {
   if (window.top !== window.self || window.__VEGATV__) return;
   window.__VEGATV__ = true;
@@ -453,10 +446,3 @@
     } catch (err) {}
   }, true);
 })();
-
-// Firefox testing only: R = Red, G = Green, Y = Yellow, U / D = Channel Up / Down
-document.addEventListener('keydown', function (e) {
-  var code = { r: 403, g: 404, y: 405, u: 427, d: 428 }[e.key.toLowerCase()];
-  if (!code || e.ctrlKey || e.metaKey || /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
-  document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: code, bubbles: true }));
-}, true);
